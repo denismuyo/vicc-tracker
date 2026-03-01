@@ -4,13 +4,18 @@ import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Plus, X, Loader2, DollarSign, Trophy, TrendingUp, Filter } from 'lucide-react'
 import { getStatusColor, formatCurrency, formatDate } from '@/lib/utils'
-import type { GrantCompetition, Innovation } from '@/types'
+import type { GrantCompetition } from '@/types'
+
+type InnovationOption = {
+  id: string
+  name: string
+}
 
 const STATUSES = ['All', 'Applied', 'Shortlisted', 'Won', 'Rejected']
 
 export default function GrantsPage() {
   const [grants, setGrants] = useState<GrantCompetition[]>([])
-  const [innovations, setInnovations] = useState<Innovation[]>([])
+  const [innovations, setInnovations] = useState<InnovationOption[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [filterStatus, setFilterStatus] = useState('All')
@@ -21,20 +26,29 @@ export default function GrantsPage() {
       supabase.from('grants_competitions').select('*').order('date_applied', { ascending: false }),
       supabase.from('innovations').select('id, name').order('name'),
     ])
-    setGrants(gr || [])
-    setInnovations(innov || [])
+
+    setGrants((gr as GrantCompetition[]) || [])
+    setInnovations((innov as InnovationOption[]) || [])
     setLoading(false)
-  }, [])
+  }, [supabase])
 
   useEffect(() => { loadData() }, [loadData])
 
   const filtered = filterStatus === 'All' ? grants : grants.filter(g => g.status === filterStatus)
   const totalApplied = grants.length
   const totalWon = grants.filter(g => g.status === 'Won').length
-  const totalSecured = grants.filter(g => g.status === 'Won').reduce((acc, g) => acc + (g.amount_awarded || 0), 0)
+  const totalSecured = grants
+    .filter(g => g.status === 'Won')
+    .reduce((acc, g) => acc + (g.amount_awarded || 0), 0)
+
   const winRate = totalApplied ? Math.round((totalWon / totalApplied) * 100) : 0
 
-  if (loading) return <div className="flex items-center justify-center h-64"><Loader2 className="w-8 h-8 text-brand-400 animate-spin" /></div>
+  if (loading)
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 text-brand-400 animate-spin" />
+      </div>
+    )
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -48,7 +62,6 @@ export default function GrantsPage() {
         </button>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Total Applied', value: totalApplied, icon: Trophy, color: 'text-brand-400', bg: 'bg-brand-500/10' },
@@ -68,7 +81,6 @@ export default function GrantsPage() {
         ))}
       </div>
 
-      {/* Filter */}
       <div className="flex items-center gap-2">
         <Filter className="w-4 h-4 text-slate-500" />
         <div className="flex gap-1">
@@ -88,7 +100,6 @@ export default function GrantsPage() {
         </div>
       </div>
 
-      {/* Add Form */}
       {showForm && (
         <AddGrantForm
           innovations={innovations}
@@ -97,7 +108,6 @@ export default function GrantsPage() {
         />
       )}
 
-      {/* Table */}
       {filtered.length === 0 ? (
         <div className="card p-16 text-center">
           <div className="text-4xl mb-3">🏆</div>
@@ -144,7 +154,7 @@ export default function GrantsPage() {
 }
 
 function AddGrantForm({ innovations, onClose, onSaved }: {
-  innovations: Innovation[]
+  innovations: { id: string; name: string }[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -152,8 +162,16 @@ function AddGrantForm({ innovations, onClose, onSaved }: {
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
     innovation_id: innovations[0]?.id || '',
-    name: '', organizer: '', type: 'Grant', stage_applied: '', date_applied: '',
-    status: 'Applied', amount_requested: 0, amount_awarded: 0, notes: '', follow_up_date: ''
+    name: '',
+    organizer: '',
+    type: 'Grant',
+    stage_applied: '',
+    date_applied: '',
+    status: 'Applied',
+    amount_requested: 0,
+    amount_awarded: 0,
+    notes: '',
+    follow_up_date: ''
   })
 
   async function submit(e: React.FormEvent) {
@@ -170,6 +188,7 @@ function AddGrantForm({ innovations, onClose, onSaved }: {
         <h3 className="font-semibold text-white">New Grant Application</h3>
         <button onClick={onClose}><X className="w-4 h-4 text-slate-400" /></button>
       </div>
+
       <form onSubmit={submit} className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label className="label">Innovation</label>
@@ -177,25 +196,32 @@ function AddGrantForm({ innovations, onClose, onSaved }: {
             {innovations.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
         </div>
+
         <div><label className="label">Grant/Competition Name *</label><input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="input w-full" required /></div>
         <div><label className="label">Organizer</label><input value={form.organizer} onChange={e => setForm(p => ({ ...p, organizer: e.target.value }))} className="input w-full" /></div>
+
         <div>
           <label className="label">Type</label>
           <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="input w-full">
             {['Grant', 'Competition', 'Accelerator'].map(t => <option key={t}>{t}</option>)}
           </select>
         </div>
+
         <div>
           <label className="label">Status</label>
           <select value={form.status} onChange={e => setForm(p => ({ ...p, status: e.target.value }))} className="input w-full">
             {['Applied', 'Shortlisted', 'Won', 'Rejected'].map(s => <option key={s}>{s}</option>)}
           </select>
         </div>
+
         <div><label className="label">Date Applied</label><input type="date" value={form.date_applied} onChange={e => setForm(p => ({ ...p, date_applied: e.target.value }))} className="input w-full" /></div>
         <div><label className="label">Follow-up Date</label><input type="date" value={form.follow_up_date} onChange={e => setForm(p => ({ ...p, follow_up_date: e.target.value }))} className="input w-full" /></div>
+
         <div><label className="label">Amount Requested ($)</label><input type="number" value={form.amount_requested} onChange={e => setForm(p => ({ ...p, amount_requested: parseFloat(e.target.value) }))} className="input w-full" /></div>
         <div><label className="label">Amount Awarded ($)</label><input type="number" value={form.amount_awarded} onChange={e => setForm(p => ({ ...p, amount_awarded: parseFloat(e.target.value) }))} className="input w-full" /></div>
+
         <div className="col-span-2"><label className="label">Notes</label><textarea value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="input w-full min-h-[60px] resize-none" /></div>
+
         <div className="col-span-2 flex gap-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1 flex items-center justify-center gap-2">
