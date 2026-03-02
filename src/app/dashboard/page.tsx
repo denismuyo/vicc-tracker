@@ -24,7 +24,7 @@ export default function DashboardPage() {
 
       const [innovRes, grantRes] = await Promise.all([
         supabase.from('innovations').select('*'),
-        supabase.from('grant_competitions').select('*'),
+        supabase.from('grants').select('*'),
       ])
 
       if (innovRes.error) {

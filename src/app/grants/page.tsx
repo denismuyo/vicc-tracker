@@ -50,7 +50,7 @@ export default function GrantsPage() {
     setError(null)
 
     const [grantRes, innovRes] = await Promise.all([
-      supabase.from('grant_competitions').select('*').order('created_at', { ascending: false }),
+      supabase.from('grants').select('*').order('created_at', { ascending: false }),
       supabase.from('innovations').select('*').order('name'),
     ])
 
@@ -75,7 +75,7 @@ export default function GrantsPage() {
     setSubmitting(true)
     setError(null)
 
-    const { error: err } = await supabase.from('grant_competitions').insert({
+    const { error: err } = await supabase.from('grants').insert({
       innovation_id: form.innovation_id || null,
       name: form.name.trim(),
       organizer: form.organizer.trim() || null,
@@ -98,7 +98,7 @@ export default function GrantsPage() {
   }
 
   async function handleDelete(id: string) {
-    const { error: err } = await supabase.from('grant_competitions').delete().eq('id', id)
+    const { error: err } = await supabase.from('grants').delete().eq('id', id)
     if (err) {
       setError(err.message)
     } else {
