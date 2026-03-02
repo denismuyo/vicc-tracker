@@ -1,22 +1,10 @@
 import type { Metadata } from 'next'
-import { Outfit, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
-
-const outfit = Outfit({
-  subsets: ['latin'],
-  variable: '--font-outfit',
-  display: 'swap',
-})
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-jetbrains',
-  display: 'swap',
-})
+import Shell from '@/components/Shell'
 
 export const metadata: Metadata = {
-  title: 'VICC — VersaTech Innovation Control Center',
-  description: 'Internal innovation tracker for VersaTech Global Solutions',
+  title: 'InnoTrack',
+  description: 'Innovation & Grant Tracker',
 }
 
 export default function RootLayout({
@@ -25,9 +13,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${outfit.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
-        {children}
+    <html lang="en">
+      <body>
+        <Shell>{children}</Shell>
       </body>
     </html>
   )

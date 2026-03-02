@@ -1,371 +1,298 @@
 'use client'
-export const dynamic = 'force-dynamic'
 
-import { useEffect, useState, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { Plus, X, Loader2, DollarSign, Trophy, TrendingUp, Filter } from 'lucide-react'
-import { getStatusColor, formatCurrency, formatDate } from '@/lib/utils'
-import type { GrantCompetition } from '@/types'
+import { useEffect, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import type { GrantCompetition, Innovation } from '@/types'
 
-type InnovationOption = {
-  id: string
+const STATUSES = ['all', 'draft', 'submitted', 'under_review', 'won', 'rejected']
+const TYPES = ['Grant', 'Competition', 'Fellowship', 'Prize', 'Contract', 'Other']
+
+type FormState = {
+  innovation_id: string
   name: string
+  organizer: string
+  type: string
+  status: string
+  amount_requested: string
+  amount_awarded: string
+  date_applied: string
+  follow_up_date: string
 }
 
-const STATUSES = ['All', 'Applied', 'Shortlisted', 'Won', 'Rejected']
+const defaultForm: FormState = {
+  innovation_id: '',
+  name: '',
+  organizer: '',
+  type: TYPES[0],
+  status: 'draft',
+  amount_requested: '',
+  amount_awarded: '',
+  date_applied: '',
+  follow_up_date: '',
+}
 
 export default function GrantsPage() {
   const [grants, setGrants] = useState<GrantCompetition[]>([])
-  const [innovations, setInnovations] = useState<InnovationOption[]>([])
+  const [innovations, setInnovations] = useState<Innovation[]>([])
   const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [form, setForm] = useState<FormState>(defaultForm)
   const [showForm, setShowForm] = useState(false)
-  const [filterStatus, setFilterStatus] = useState('All')
-
-  const supabase = createClient()
-
-  const loadData = useCallback(async () => {
-    setLoading(true)
-
-    const [{ data: gr }, { data: innov }] = await Promise.all([
-      supabase
-        .from('grants_competitions')
-        .select('*')
-        .order('date_applied', { ascending: false }),
-
-      supabase
-        .from('innovations')
-        .select('id, name')
-        .order('name'),
-    ])
-
-    setGrants(gr ?? [])
-    setInnovations(innov ?? [])
-    setLoading(false)
-  }, [supabase])
+  const [statusFilter, setStatusFilter] = useState('all')
 
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    fetchAll()
+  }, [])
 
-  const filtered =
-    filterStatus === 'All'
-      ? grants
-      : grants.filter(g => g.status === filterStatus)
+  async function fetchAll() {
+    setLoading(true)
+    setError(null)
 
-  const totalApplied = grants.length
-  const totalWon = grants.filter(g => g.status === 'Won').length
+    const [grantRes, innovRes] = await Promise.all([
+      supabase.from('grant_competitions').select('*').order('created_at', { ascending: false }),
+      supabase.from('innovations').select('*').order('name'),
+    ])
 
-  const totalSecured = grants
-    .filter(g => g.status === 'Won')
-    .reduce((acc, g) => acc + (g.amount_awarded ?? 0), 0)
+    if (grantRes.error) {
+      setError(grantRes.error.message)
+      setLoading(false)
+      return
+    }
+    if (innovRes.error) {
+      setError(innovRes.error.message)
+      setLoading(false)
+      return
+    }
 
-  const winRate =
-    totalApplied > 0
-      ? Math.round((totalWon / totalApplied) * 100)
-      : 0
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 text-brand-400 animate-spin" />
-      </div>
-    )
+    setGrants(grantRes.data ?? [])
+    setInnovations(innovRes.data ?? [])
+    setLoading(false)
   }
 
+  async function handleAdd() {
+    if (!form.name.trim()) return
+    setSubmitting(true)
+    setError(null)
+
+    const { error: err } = await supabase.from('grant_competitions').insert({
+      innovation_id: form.innovation_id || null,
+      name: form.name.trim(),
+      organizer: form.organizer.trim() || null,
+      type: form.type,
+      status: form.status,
+      amount_requested: form.amount_requested ? parseFloat(form.amount_requested) : null,
+      amount_awarded: form.amount_awarded ? parseFloat(form.amount_awarded) : null,
+      date_applied: form.date_applied || null,
+      follow_up_date: form.follow_up_date || null,
+    })
+
+    if (err) {
+      setError(err.message)
+    } else {
+      setForm(defaultForm)
+      setShowForm(false)
+      await fetchAll()
+    }
+    setSubmitting(false)
+  }
+
+  async function handleDelete(id: string) {
+    const { error: err } = await supabase.from('grant_competitions').delete().eq('id', id)
+    if (err) {
+      setError(err.message)
+    } else {
+      setGrants((prev) => prev.filter((g) => g.id !== id))
+    }
+  }
+
+  function handleChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) {
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }))
+  }
+
+  const filtered =
+    statusFilter === 'all' ? grants : grants.filter((g) => g.status === statusFilter)
+
+  const totalRequested = grants.reduce((s, g) => s + (g.amount_requested ?? 0), 0)
+  const totalAwarded = grants.reduce((s, g) => s + (g.amount_awarded ?? 0), 0)
+  const won = grants.filter((g) => g.status === 'won').length
+
+  const innovationMap = innovations.reduce<Record<string, string>>((acc, i) => {
+    acc[i.id] = i.name
+    return acc
+  }, {})
+
   return (
-    <div className="space-y-5 animate-fade-in">
-      {/* Header */}
-      <div className="page-header">
+    <div className="p-8 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="page-title">Grants & Competitions</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Track all funding applications
-          </p>
+          <h1 className="text-2xl font-semibold text-text tracking-tight">Grants</h1>
+          <p className="text-text-dim text-sm mt-1">{grants.length} application{grants.length !== 1 ? 's' : ''} tracked</p>
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          Add Application
+        <button className="btn-primary" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? '✕ Cancel' : '+ New Grant'}
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          {
-            label: 'Total Applied',
-            value: totalApplied,
-            icon: Trophy,
-            color: 'text-brand-400',
-            bg: 'bg-brand-500/10',
-          },
-          {
-            label: 'Grants Won',
-            value: totalWon,
-            icon: Trophy,
-            color: 'text-emerald-400',
-            bg: 'bg-emerald-500/10',
-          },
-          {
-            label: 'Win Rate',
-            value: `${winRate}%`,
-            icon: TrendingUp,
-            color: 'text-amber-400',
-            bg: 'bg-amber-500/10',
-          },
-          {
-            label: 'Funding Secured',
-            value: formatCurrency(totalSecured),
-            icon: DollarSign,
-            color: 'text-green-400',
-            bg: 'bg-green-500/10',
-          },
-        ].map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="stat-card">
-            <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center`}>
-              <Icon className={`w-4 h-4 ${color}`} />
+      {/* Totals */}
+      <div className="grid grid-cols-3 gap-4 mb-8">
+        <div className="card">
+          <p className="text-xs text-text-dim font-mono uppercase tracking-widest mb-1">Requested</p>
+          <p className="text-2xl font-mono font-semibold text-text">${totalRequested.toLocaleString()}</p>
+        </div>
+        <div className="card">
+          <p className="text-xs text-text-dim font-mono uppercase tracking-widest mb-1">Awarded</p>
+          <p className="text-2xl font-mono font-semibold text-accent">${totalAwarded.toLocaleString()}</p>
+        </div>
+        <div className="card">
+          <p className="text-xs text-text-dim font-mono uppercase tracking-widest mb-1">Won</p>
+          <p className="text-2xl font-mono font-semibold text-green-400">{won}</p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="card border-red-900 text-red-400 text-sm font-mono mb-4">
+          {error}
+        </div>
+      )}
+
+      {/* Inline form */}
+      {showForm && (
+        <div className="card mb-6 space-y-4">
+          <h2 className="text-sm font-mono text-text-dim uppercase tracking-widest">New Grant Application</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Grant Name *</label>
+              <input className="input" name="name" value={form.name} onChange={handleChange} placeholder="Grant name" />
             </div>
             <div>
-              <div className="text-2xl font-bold text-white font-mono">
-                {value}
-              </div>
-              <div className="text-xs text-slate-500">{label}</div>
+              <label className="block text-xs text-text-dim mb-1">Innovation</label>
+              <select className="input" name="innovation_id" value={form.innovation_id} onChange={handleChange}>
+                <option value="">— Select Innovation —</option>
+                {innovations.map((i) => (
+                  <option key={i.id} value={i.id}>{i.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Organizer</label>
+              <input className="input" name="organizer" value={form.organizer} onChange={handleChange} placeholder="Organizer" />
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Type</label>
+              <select className="input" name="type" value={form.type} onChange={handleChange}>
+                {TYPES.map((t) => <option key={t}>{t}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Status</label>
+              <select className="input" name="status" value={form.status} onChange={handleChange}>
+                {STATUSES.filter((s) => s !== 'all').map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Amount Requested ($)</label>
+              <input className="input" type="number" name="amount_requested" value={form.amount_requested} onChange={handleChange} placeholder="0" />
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Amount Awarded ($)</label>
+              <input className="input" type="number" name="amount_awarded" value={form.amount_awarded} onChange={handleChange} placeholder="0" />
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Date Applied</label>
+              <input className="input" type="date" name="date_applied" value={form.date_applied} onChange={handleChange} />
+            </div>
+            <div>
+              <label className="block text-xs text-text-dim mb-1">Follow-up Date</label>
+              <input className="input" type="date" name="follow_up_date" value={form.follow_up_date} onChange={handleChange} />
             </div>
           </div>
+          <div className="flex gap-3">
+            <button className="btn-primary" onClick={handleAdd} disabled={submitting || !form.name.trim()}>
+              {submitting ? 'Saving…' : 'Save Grant'}
+            </button>
+            <button className="btn-ghost" onClick={() => { setShowForm(false); setForm(defaultForm) }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Status Filter */}
+      <div className="flex gap-2 mb-5 flex-wrap">
+        {STATUSES.map((s) => (
+          <button
+            key={s}
+            onClick={() => setStatusFilter(s)}
+            className={`btn text-xs font-mono ${
+              statusFilter === s ? 'bg-accent text-white' : 'bg-border text-text-dim hover:text-text'
+            }`}
+          >
+            {s}
+          </button>
         ))}
       </div>
 
-      {/* Filter */}
-      <div className="flex items-center gap-2">
-        <Filter className="w-4 h-4 text-slate-500" />
-        <div className="flex gap-1">
-          {STATUSES.map(s => (
-            <button
-              key={s}
-              onClick={() => setFilterStatus(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                filterStatus === s
-                  ? 'bg-brand-500/20 text-brand-300 border border-brand-500/30'
-                  : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
-              }`}
-            >
-              {s}
-            </button>
-          ))}
+      {/* List */}
+      {loading ? (
+        <div className="flex items-center gap-3 text-text-dim text-sm">
+          <span className="font-mono text-accent animate-pulse">◎</span> Loading…
         </div>
-      </div>
-
-      {/* Form */}
-      {showForm && (
-        <AddGrantForm
-          innovations={innovations}
-          onClose={() => setShowForm(false)}
-          onSaved={() => {
-            setShowForm(false)
-            loadData()
-          }}
-        />
-      )}
-
-      {/* Table */}
-      {filtered.length === 0 ? (
-        <div className="card p-16 text-center">
-          <div className="text-4xl mb-3">🏆</div>
-          <h3 className="text-white font-semibold mb-1">
-            No applications found
-          </h3>
-          <p className="text-slate-500 text-sm">
-            {filterStatus !== 'All'
-              ? `No ${filterStatus} applications`
-              : 'Start tracking your grant applications'}
-          </p>
-        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card text-text-dim text-sm">No grants matching this filter.</div>
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-white/8">
-                {[
-                  'Grant/Competition',
-                  'Innovation',
-                  'Type',
-                  'Status',
-                  'Requested',
-                  'Awarded',
-                  'Date',
-                  'Follow-up',
-                ].map(h => (
-                  <th
-                    key={h}
-                    className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((grant, i) => {
-                const innovation = innovations.find(
-                  inn => inn.id === grant.innovation_id
-                )
-
-                return (
-                  <tr
-                    key={grant.id}
-                    className={`border-b border-white/5 hover:bg-white/3 transition-colors ${
-                      i === filtered.length - 1 ? 'border-0' : ''
+        <div className="space-y-3">
+          {filtered.map((grant) => (
+            <div key={grant.id} className="card flex items-start justify-between gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-3 mb-1 flex-wrap">
+                  <p className="text-sm font-semibold text-text">{grant.name}</p>
+                  <span className="badge bg-border text-text-dim">{grant.type}</span>
+                  <span
+                    className={`badge ${
+                      grant.status === 'won'
+                        ? 'bg-green-900/40 text-green-300'
+                        : grant.status === 'submitted'
+                        ? 'bg-blue-900/40 text-blue-300'
+                        : grant.status === 'under_review'
+                        ? 'bg-yellow-900/40 text-yellow-300'
+                        : grant.status === 'rejected'
+                        ? 'bg-red-900/40 text-red-300'
+                        : 'bg-border text-text-dim'
                     }`}
                   >
-                    <td className="px-4 py-3">
-                      <div className="text-sm font-medium text-slate-200">
-                        {grant.name}
-                      </div>
-                      {grant.organizer && (
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          {grant.organizer}
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3 text-sm text-slate-400">
-                      {innovation?.name ?? '—'}
-                    </td>
-
-                    <td className="px-4 py-3 text-sm text-slate-400">
-                      {grant.type}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <span className={`badge ${getStatusColor(grant.status)}`}>
-                        {grant.status}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-3 text-sm text-slate-300 font-mono">
-                      {grant.amount_requested
-                        ? formatCurrency(grant.amount_requested)
-                        : '—'}
-                    </td>
-
-                    <td className="px-4 py-3 text-sm font-mono font-medium text-emerald-400">
-                      {grant.amount_awarded
-                        ? formatCurrency(grant.amount_awarded)
-                        : '—'}
-                    </td>
-
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {grant.date_applied
-                        ? formatDate(grant.date_applied)
-                        : '—'}
-                    </td>
-
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {grant.follow_up_date
-                        ? formatDate(grant.follow_up_date)
-                        : '—'}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                    {grant.status}
+                  </span>
+                </div>
+                <div className="flex items-center gap-4 text-xs text-text-dim font-mono flex-wrap">
+                  {grant.organizer && <span>{grant.organizer}</span>}
+                  {grant.innovation_id && innovationMap[grant.innovation_id] && (
+                    <span>→ {innovationMap[grant.innovation_id]}</span>
+                  )}
+                  {grant.amount_requested != null && (
+                    <span>Requested: ${grant.amount_requested.toLocaleString()}</span>
+                  )}
+                  {grant.amount_awarded != null && (
+                    <span className="text-accent">Awarded: ${grant.amount_awarded.toLocaleString()}</span>
+                  )}
+                  {grant.date_applied && <span>Applied: {grant.date_applied}</span>}
+                  {grant.follow_up_date && <span>Follow-up: {grant.follow_up_date}</span>}
+                </div>
+              </div>
+              <button
+                className="btn-danger text-xs flex-shrink-0"
+                onClick={() => handleDelete(grant.id)}
+              >
+                Delete
+              </button>
+            </div>
+          ))}
         </div>
       )}
-    </div>
-  )
-}
-
-function AddGrantForm({
-  innovations,
-  onClose,
-  onSaved,
-}: {
-  innovations: InnovationOption[]
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const supabase = createClient()
-  const [loading, setLoading] = useState(false)
-
-  const [form, setForm] = useState({
-    innovation_id: innovations[0]?.id ?? '',
-    name: '',
-    organizer: '',
-    type: 'Grant',
-    stage_applied: '',
-    date_applied: '',
-    status: 'Applied',
-    amount_requested: 0,
-    amount_awarded: 0,
-    notes: '',
-    follow_up_date: '',
-  })
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setLoading(true)
-
-    await supabase.from('grants_competitions').insert({
-      ...form,
-      amount_requested: form.amount_requested || 0,
-      amount_awarded: form.amount_awarded || 0,
-    })
-
-    setLoading(false)
-    onSaved()
-  }
-
-  return (
-    <div className="card p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-white">New Grant Application</h3>
-        <button onClick={onClose}>
-          <X className="w-4 h-4 text-slate-400" />
-        </button>
-      </div>
-
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <label className="label">Innovation</label>
-          <select
-            value={form.innovation_id}
-            onChange={e =>
-              setForm(p => ({ ...p, innovation_id: e.target.value }))
-            }
-            className="input w-full"
-          >
-            {innovations.map(i => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Rest of form unchanged */}
-
-        <div className="col-span-2 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-secondary flex-1"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary flex-1 flex items-center justify-center gap-2"
-          >
-            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            Save Application
-          </button>
-        </div>
-      </form>
     </div>
   )
 }

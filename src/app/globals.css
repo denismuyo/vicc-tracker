@@ -2,122 +2,71 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 222 47% 4%;
-    --foreground: 213 31% 91%;
-  }
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=DM+Sans:wght@300;400;500;600&display=swap');
 
-  * {
-    box-sizing: border-box;
-  }
+:root {
+  --bg: #0a0a0f;
+  --surface: #111118;
+  --border: #1e1e2e;
+  --accent: #6366f1;
+  --muted: #3f3f5a;
+  --text: #e2e2f0;
+  --text-dim: #8888aa;
+}
 
-  html {
-    scroll-behavior: smooth;
-  }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
-  body {
-    @apply bg-surface-950 text-slate-100;
-    background-image: 
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(74, 90, 247, 0.08), transparent),
-      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(74, 90, 247, 0.04), transparent);
-    min-height: 100vh;
-  }
-
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-surface-900;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-surface-700 rounded-full;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-surface-600;
-  }
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  height: 100%;
 }
 
 @layer components {
-  .card {
-    @apply bg-surface-900 border rounded-xl backdrop-blur-sm;
-  }
-
-  .card-hover {
-    @apply card transition-all duration-200 hover:border-white hover:bg-surface-850 hover:-translate-y-0.5 hover:shadow-xl;
+  .btn {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-150 cursor-pointer border-0 outline-none;
   }
 
   .btn-primary {
-    @apply bg-brand-500 hover:bg-brand-600 text-white px-4 py-2 rounded-lg font-medium text-sm transition-all duration-150 active:scale-95;
+    @apply btn bg-accent text-white hover:bg-accent-dim;
   }
 
-  .btn-secondary {
-    @apply bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg font-medium text-sm transition-all duration-150 active:scale-95 border border-white;
+  .btn-ghost {
+    @apply btn bg-transparent text-text-dim hover:text-text hover:bg-border;
   }
 
   .btn-danger {
-    @apply bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg font-medium text-sm transition-all duration-150 active:scale-95;
+    @apply btn bg-transparent text-red-400 hover:bg-red-900/30 border border-red-900;
   }
 
   .input {
-    @apply bg-surface-800 border border-white rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all;
+    @apply w-full bg-surface border border-border text-text text-sm rounded-md px-3 py-2 placeholder-text-dim focus:outline-none focus:border-accent transition-colors;
   }
 
-  .label {
-    @apply text-xs font-medium text-slate-400 uppercase tracking-wider mb-1 block;
+  .card {
+    @apply bg-surface border border-border rounded-lg p-5;
   }
 
   .badge {
-    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium border;
-  }
-
-  .stat-card {
-    @apply card p-5 flex flex-col gap-2;
-  }
-
-  .page-header {
-    @apply flex items-center justify-between mb-6;
-  }
-
-  .page-title {
-    @apply text-2xl font-bold text-white tracking-tight;
-  }
-
-  .section-title {
-    @apply text-lg font-semibold text-white;
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium;
   }
 }
 
-@layer utilities {
-  .text-gradient {
-    @apply bg-gradient-to-r from-brand-400 to-violet-400 bg-clip-text text-transparent;
-  }
-
-  .glow-brand {
-    box-shadow: 0 0 20px rgba(74, 90, 247, 0.3);
-  }
+::-webkit-scrollbar {
+  width: 6px;
 }
 
-/* Custom animations */
-@keyframes shimmer {
-  from { background-position: -200% center; }
-  to { background-position: 200% center; }
+::-webkit-scrollbar-track {
+  background: var(--bg);
 }
 
-.animate-shimmer {
-  background: linear-gradient(90deg, transparent 25%, rgba(255,255,255,0.04) 50%, transparent 75%);
-  background-size: 200% auto;
-  animation: shimmer 2s infinite;
-}
-
-.tab-active {
-  @apply text-white border-b-2 border-brand-500;
-}
-
-.tab-inactive {
-  @apply text-slate-400 hover:text-slate-200 border-b-2 border-transparent;
+::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border-radius: 3px;
 }
